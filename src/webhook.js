@@ -1,5 +1,26 @@
+const crypto = require('crypto');
 const { sendMessage, extractMessage } = require('./whatsapp');
 const { getReply, clearHistory } = require('./claude');
+
+function verifySignature(req, res, next) {
+  const secret = process.env.WHATSAPP_APP_SECRET;
+  if (!secret) return next();
+
+  const signature = req.headers['x-hub-signature-256'];
+  if (!signature) return res.sendStatus(403);
+
+  const expected = `sha256=${crypto.createHmac('sha256', secret).update(req.rawBody).digest('hex')}`;
+
+  try {
+    if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
+      return res.sendStatus(403);
+    }
+  } catch {
+    return res.sendStatus(403);
+  }
+
+  next();
+}
 
 function verifyWebhook(req, res) {
   const mode = req.query['hub.mode'];
@@ -39,4 +60,4 @@ async function handleWebhook(req, res) {
   }
 }
 
-module.exports = { verifyWebhook, handleWebhook };
+module.exports = { verifySignature, verifyWebhook, handleWebhook };
